@@ -24,7 +24,7 @@ def generate_telemetry():
         latency_ms = random.randint(200, 1200)
 
     return {
-        "timestamp": datetime.utcnow().isoformat() + "Z",
+        "timestamp": datetime.now(datetime.UTC).isoformat().replace('+00:00', 'Z'),
         "tenant_id": random.choice(TENANTS),
         "model": model,
         "prompt_tokens": prompt_tokens,
