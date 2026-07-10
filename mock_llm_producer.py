@@ -2,7 +2,7 @@ import json
 import time
 import random
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 
 # Create a directory to store our local logs for the Batch Layer to read
 os.makedirs("local_data", exist_ok=True)
@@ -24,7 +24,7 @@ def generate_telemetry():
         latency_ms = random.randint(200, 1200)
 
     return {
-        "timestamp": datetime.now(datetime.UTC).isoformat().replace('+00:00', 'Z'),
+        "timestamp": datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z'),
         "tenant_id": random.choice(TENANTS),
         "model": model,
         "prompt_tokens": prompt_tokens,
