@@ -1,11 +1,12 @@
 import json
 import time
 import random
-import os
 from datetime import datetime, timezone
+import boto3
 
-# Create a directory to store our local logs for the Batch Layer to read
-os.makedirs("local_data", exist_ok=True)
+# Initialize Kinesis client (Ensure the region matches your Learner Lab, usually us-east-1)
+kinesis_client = boto3.client('kinesis', region_name='us-east-1')
+STREAM_NAME = 'llm-telemetry-stream'
 
 MODELS = ["llama-3-8b", "gpt-4-turbo", "claude-3-haiku"]
 TENANTS = ["team-alpha", "team-beta", "team-security"]
@@ -13,12 +14,10 @@ TENANTS = ["team-alpha", "team-beta", "team-security"]
 def generate_telemetry():
     """Generates a single randomized LLM inference log."""
     model = random.choice(MODELS)
-    # Simulate realistic token counts and latency based on the model
     prompt_tokens = random.randint(10, 800)
     completion_tokens = random.randint(10, 500)
     
-    # Introduce occasional latency spikes (anomalies)
-    if random.random() < 0.05: # 5% chance of a massive latency spike
+    if random.random() < 0.05: 
         latency_ms = random.randint(3000, 8000)
     else:
         latency_ms = random.randint(200, 1200)
@@ -34,25 +33,24 @@ def generate_telemetry():
     }
 
 if __name__ == "__main__":
-    print("Starting local LLM telemetry generation... (Press Ctrl+C to stop)")
-    
-    # Create a unique file for this generation session
-    filename = f"local_data/telemetry_{int(time.time())}.json"
+    print(f"Starting cloud LLM telemetry generation to {STREAM_NAME}... (Press Ctrl+C to stop)")
     
     try:
-        with open(filename, "w") as f:
-            while True:
-                log_entry = generate_telemetry()
-                
-                # Write to local file (for our Cold Path / Batch Layer later)
-                f.write(json.dumps(log_entry) + "\n")
-                f.flush()
-                
-                # Print to terminal so we can see it working
-                print(f"Generated: {log_entry['tenant_id']} | {log_entry['model']} | {log_entry['latency_ms']}ms")
-                
-                # Sleep for a fraction of a second to simulate continuous streaming
-                time.sleep(0.5) 
+        while True:
+            log_entry = generate_telemetry()
+            
+            # Push the data directly to AWS Kinesis
+            response = kinesis_client.put_record(
+                StreamName=STREAM_NAME,
+                Data=json.dumps(log_entry),
+                PartitionKey=log_entry['tenant_id'] # Groups data by tenant
+            )
+            
+            print(f"Sent to AWS: {log_entry['tenant_id']} | {log_entry['latency_ms']}ms | ShardId: {response['SequenceNumber']}")
+            time.sleep(0.5) 
                 
     except KeyboardInterrupt:
-        print(f"\nStopped generation. Data saved to {filename}")
+        print("\nStopped cloud generation.")
+    except Exception as e:
+        print(f"\nAWS Error: {e}")
+        print("Check your ~/.aws/credentials file and ensure your Learner Lab is currently running!")
